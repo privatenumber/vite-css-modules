@@ -113,5 +113,7 @@ const defaultGlob = '**/*.module.{css,scss,sass}';
 })().catch((error: Error) => {
 	console.error(error.message);
 	process.exitCode = 1;
+}).finally(() => {
+	process.exit();
 });
 /* eslint-enable no-console */
