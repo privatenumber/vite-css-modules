@@ -83,6 +83,42 @@ describe('PostCSS', () => {
 			}
 		});
 
+		test('emits composed styles in export order', async () => {
+			await using fixture = await createFixture({
+				'index.js': "export { default } from './style.module.css';",
+				'style.module.css': outdent`
+					.first { composes: red from './red.module.css'; }
+					.second { composes: blue from './blue.module.css'; }
+				`,
+				'red.module.css': '.red { color: red; }',
+				'blue.module.css': '.blue { color: blue; }',
+			});
+
+			const blueParsed = Promise.withResolvers<void>();
+			const { css } = await viteBuild(fixture.path, {
+				plugins: [
+					{
+						name: 'delay-css-load',
+						enforce: 'pre',
+						async load(id) {
+							if (id.endsWith('/red.module.css')) {
+								await blueParsed.promise;
+								await setTimeout(50);
+							}
+						},
+						moduleParsed: ({ id }) => {
+							if (id.endsWith('/blue.module.css')) {
+								blueParsed.resolve();
+							}
+						},
+					},
+					patchCssModules(),
+				],
+			});
+
+			expect(css).toMatch(/color: red;[\s\S]*color: blue;/);
+		});
+
 		test('scss', async () => {
 			await using fixture = await createFixture(fixtures.scssModules);
 
