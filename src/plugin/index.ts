@@ -306,14 +306,14 @@ export const cssModules = (
 							exportAs.add(exportName);
 						}
 
-						let code: string;
+						let getCode: () => string;
 						let resolved: string;
 						if (typeof exported === 'string') {
 							const transformedExport = localsConventionFunction?.(exportName, exportName, id);
 							if (transformedExport) {
 								exportAs.add(transformedExport);
 							}
-							code = exported;
+							getCode = () => exported;
 							resolved = exported;
 						} else {
 							const transformedExport = localsConventionFunction?.(exportName, exported.name, id);
@@ -331,27 +331,29 @@ export const cssModules = (
 											throw new Error(`Cannot resolve ${JSON.stringify(dep.name)} from ${JSON.stringify(dep.specifier)}`);
 										}
 										const [exportAsName] = Array.from(exportedEntry.exportAs);
-										const importedAs = registerImport(dep.specifier, exportAsName)!;
 										return {
 											resolved: exportedEntry.resolved,
-											code: `\${${importedAs}}`,
+											getCode: () => {
+												const importedAs = registerImport(dep.specifier, exportAsName)!;
+												return `\${${importedAs}}`;
+											},
 										};
 									}
 
 									return {
 										resolved: dep.name,
-										code: dep.name,
+										getCode: () => dep.name,
 									};
 								}),
 							);
-							code = [exported.name, ...composedClasses.map(c => c.code)].join(' ');
+							getCode = () => [exported.name, ...composedClasses.map(c => c.getCode())].join(' ');
 							resolved = [exported.name, ...composedClasses.map(c => c.resolved)].join(' ');
 						}
 
 						return [
 							exportName,
 							{
-								code,
+								getCode,
 								resolved,
 								exportAs,
 							},
@@ -359,7 +361,17 @@ export const cssModules = (
 					}),
 				);
 
-				const exports: Exports = Object.fromEntries(exportEntries);
+				// Register composed imports in export order after all dependencies load.
+				const exports: Exports = Object.fromEntries(
+					exportEntries.map(([exportName, { getCode, resolved, exportAs }]) => [
+						exportName,
+						{
+							code: getCode(),
+							resolved,
+							exportAs,
+						},
+					]),
+				);
 
 				let { map } = cssModule;
 
